@@ -128,6 +128,19 @@ const copyText = text => {
   return legacy();
 };
 const copyBtn = (label, text) => `<span class="btn" role="button" data-do="copy" data-text="${esc(text)}">${label}</span>`;
+// The eBay item number and the max as chips that copy themselves on a tap: the two things Gixen asks for.
+const idChip = id => `<span class="chipc" role="button" data-do="copy" data-text="${esc(id)}" title="Copy the eBay item number">#${esc(id)}</span>`;
+const maxChip = max => max == null ? '' : `<span class="chipc max" role="button" data-do="copy" data-text="${esc(cents(max))}" title="Copy the max bid">max ${cents(max)}</span>`;
+// The dupe guard's line (the bot's owned.note): another version of a card you have, an upgrade, a lot.
+const dupeLine = p => p.dupe_note ? `<div class="dupe">${esc(p.dupe_note)}</div>` : '';
+// What the listing's photos showed against its title (the bot's second look, eyes.py).
+const photoLine = p => {
+  const v = p.photo;
+  if (!v || !v.verdict || v.verdict === 'unlooked') return '';
+  if (v.verdict === 'match') return `<div class="photo ok" title="${esc(v.shows || '')}">📷 Photo matches the title</div>`;
+  if (v.verdict === 'unsure') return `<div class="photo warn">📷 Look first: ${esc(v.why || 'the photo does not confirm the card')}</div>`;
+  return `<div class="photo bad">📷 The photo is another card: ${esc(v.why || '')}${v.shows ? ` <span class="muted">It shows: ${esc(v.shows)}</span>` : ''}</div>`;
+};
 // A button that asks the bot to do something. `confirm` makes it a two-tap
 // button; `hide` removes the row it sits in straight away.
 const act = (label, data, o = {}) => `<span class="btn" role="button" data-do="act" data-payload="${arg(data)}"${o.busy ? ` data-busy="${esc(o.busy)}"` : ''}${o.confirm ? ` data-confirm="${esc(o.confirm)}"` : ''}${o.hide ? ' data-hide' : ''} style="${tint(o.color)}">${label}</span>`;
@@ -885,8 +898,9 @@ const pickLine = (p, lead, extra) => {
       ${bidBar(p)}
       ${p.deal ? `<div style="font-size:12px;margin-top:2px">${deal(p)}${extra}</div>` : ''}
       <div class="muted" style="font-size:12px;margin-top:2px;line-height:1.3">${esc(whole(p.why))}</div>
+      ${dupeLine(p)}${photoLine(p)}
       ${story(p)}${lastSold(p)}${slabTxt(p)}
-      <div class="muted" style="font-size:11px;margin-top:2px">${sellerTxt(p)}${ends} · eBay item <b style="color:var(--primary-text-color);user-select:all;-webkit-user-select:all">${esc(p.item_id)}</b></div>
+      <div class="muted" style="font-size:11px;margin-top:4px">${sellerTxt(p)}${ends} · ${idChip(p.item_id)}</div>
       ${pickButtons(p)}
     </div></div>`;
 };
@@ -911,8 +925,8 @@ const snipeCheck = s => {
 };
 // What else might be wrong with a snipe (snipecheck.doubts): the wrong card, one
 // you own, the same card sniped twice, a grader you skip, one the bot passed on.
-const DOUBT = {not_walker: '#e53935', not_player: '#e53935', owned: '#e53935', twice: '#e53935', grader: '#e53935', slab: '#e53935', passed: '#fb8c00', seller: '#fb8c00', hot_seller: '#fb8c00'};
-const SERIOUS_DOUBT = ['not_walker', 'not_player', 'owned', 'twice', 'grader', 'slab'];
+const DOUBT = {not_walker: '#e53935', not_player: '#e53935', owned: '#e53935', twice: '#e53935', grader: '#e53935', slab: '#e53935', photo: '#e53935', passed: '#fb8c00', seller: '#fb8c00', hot_seller: '#fb8c00'};
+const SERIOUS_DOUBT = ['not_walker', 'not_player', 'owned', 'twice', 'grader', 'slab', 'photo'];
 // "Over the going rate" only counts when it costs real money: the bot itself stops
 // pushing it under $3 over (cheap going rates are too rough to act on).
 const OVER_MIN = 3;
@@ -931,7 +945,8 @@ const snipeRow = s => {
     <div class="muted" style="font-size:12px;margin-top:2px"><b style="color:var(--primary-text-color)">Snipe ${s.max_bid == null ? '?' : cents(s.max_bid)}</b> · bid now ${s.current_bid == null ? '?' : cents(s.current_bid)}${note}</div>
     ${snipeCheck(s)}
     ${snipeDoubts(s)}
-    <div class="muted" style="font-size:11px;margin-top:2px">${esc(s.seller)} · ${s.outbid ? 'ends in ' + left(s.end_time) : 'ends ' + when(s.end_time)} · ${esc(s.item_id)}</div>
+    ${(s.doubts || []).some(d => d.kind === 'photo') ? '' : photoLine(s)}
+    <div class="muted" style="font-size:11px;margin-top:4px">${esc(s.seller)} · ${s.outbid ? 'ends in ' + left(s.end_time) : 'ends ' + when(s.end_time)} · ${idChip(s.item_id)} ${linkBtn('eBay ↗', s.url)}</div>
     ${s.outbid ? `<div class="row tight">${s.bot_max != null && Number(s.bot_max) > Number(s.current_bid) ? copyBtn('Copy bot max ' + cents(s.bot_max), cents(s.bot_max)) : ''}${s.check && s.check.room && s.check.win != null && Number(s.check.win) > Number(s.current_bid) ? copyBtn('Copy win ' + cents(s.check.win), cents(s.check.win)) : ''}${snipeBtn(s.item_id, s.check && s.check.room && s.check.win != null && Number(s.check.win) > Number(s.current_bid) ? s.check.win : null, '🎯 Re-snipe ↗')}</div>` : ''}
   </div>`;
 };
@@ -1075,6 +1090,7 @@ const tile = p => {
       <div class="muted tile-sub">worth ~<b style="color:var(--primary-text-color)">${worth(p.value)}</b>${p.value && saved(p) > 0 ? ` · <b style="color:#43a047">save ${worth(saved(p))}</b>` : ''}${p.max_basis === 'sales' ? ' · sales' : ' · est.'}${p.is_auction && p.max != null ? ` · max <b style="color:var(--primary-text-color)">${cents(p.max)}</b>` : ''}${oddsTxt(p)}</div>
       ${offMeter(share)}
       ${p.snipe != null ? `<div class="tile-sub" style="color:#43a047;font-weight:600">✓ Sniped at ${cents(p.snipe)}</div>` : (p.marked ? `<div class="tile-sub" style="color:#43a047;font-weight:600">✓ Added to Gixen${p.marked.max ? ' at ' + cents(p.marked.max) : ''}</div>` : '')}
+      ${dupeLine(p)}${photoLine(p).includes('ok') ? '' : photoLine(p)}
       ${trendPill(p)}${chancePill(p, true)}${closesPill(p, true) || (p.via_bin ? `<div class="tile-sub muted">a Buy It Now on an auction: gone at the first bid</div>` : '')}
       <div class="row tight">${buttons}</div>
     </div></div>`;
@@ -1414,6 +1430,10 @@ const chanceCard = k => {
     (live.n ? bars(live, `LIVE FORECASTS SO FAR · SAID ${live.said}%, WON ${live.won}% OF ${live.n}`) : `<div class="muted" style="font-size:12px;margin-top:6px">Live forecasts are scored here as their auctions end.</div>`);
 };
 
+// Auction picks with a max that aren't in Gixen (by its list or an "Added" mark), soonest ending first.
+const endPill = iso => pill('⏱ ' + left(iso), clockColor(msLeft(iso)));
+const worksheetRows = c => c.allPicks.filter(p => p.is_auction && p.max != null && Number(p.max) > 0 && p.end_time && msLeft(p.end_time) > 0
+  && !c.inGixen(p) && !p.photo_mismatch).sort((x, y) => x.end_time < y.end_time ? -1 : 1);
 const PANELS = {
   hero: ['Command center', true, c => {
     // The top of Tonight: who the bot is hunting, the numbers that matter, the
@@ -2863,6 +2883,80 @@ const PANELS = {
       <span style="min-width:0"><b>${esc(t.target)}</b>${t.notes ? `<br><span class="muted" style="font-size:12px">${esc(t.notes)}</span>` : ''}</span><span style="flex:none;text-align:right">${esc(t.ceiling)}</span></div>`).join('');
   }],
 
+  // The Gixen tab's top: where the snipes stand, in one look.
+  gx_hero: ['Gixen', true, c => {
+    if (!c.gixenOn) return gixenDown(c);
+    const a = c.gixen, n = a.analysis || {};
+    const live = c.snipes.filter(s => !s.outbid);
+    const today = c.snipes.filter(s => msLeft(s.end_time) < 24 * HOUR);
+    const look = c.snipes.filter(s => !s.outbid && ((s.doubts || []).some(d => SERIOUS_DOUBT.includes(d.kind)) || costly(s)));
+    const todo = worksheetRows(c);
+    const next = live.slice().sort((x, y) => x.end_time < y.end_time ? -1 : 1)[0];
+    const off = n.worth && n.committed ? Math.round(100 * (1 - n.committed / n.worth)) : null;
+    return `<div class="gx-hero">
+      <div class="gx-top"><div><div class="gx-title">🎯 Gixen</div>
+        <div class="gx-sub">${a.problem ? esc(a.problem) : 'Read ' + ago(a.read_at)} · the bot only reads your list, it never adds or changes a snipe</div></div>
+        <div class="row tight" style="margin:0">${act('Re-read', {action: 'gixen_refresh'}, {busy: 'Reading…'})}${linkBtn('Open Gixen ↗', GIXEN_URL)}</div></div>
+      <div class="gx-stats">
+        <div><b>${live.length}</b><span>snipes in play</span></div>
+        <div><b>${money(a.committed)}</b><span>at your maxes</span></div>
+        <div><b>${n.worth ? '$' + Math.round(n.worth) : '–'}</b><span>the cards go for${off != null && off > 0 ? ' · ' + off + '% under' : ''}</span></div>
+        <div><b>${today.length}</b><span>ending in 24 h</span></div>
+        <div class="${look.length ? 'bad' : ''}"><b>${look.length}</b><span>to look at</span></div>
+        <div class="${a.outbid_count ? 'bad' : ''}"><b>${a.outbid_count}</b><span>bid past your max</span></div>
+        <div class="${todo.length ? 'go' : ''}"><b>${todo.length}</b><span>picks not sniped yet</span></div>
+      </div>
+      ${next ? `<div class="gx-next">Next to end: <b>${esc(next.title || next.item_id)}</b> at your ${cents(next.max_bid)} <span class="pill" style="background:#ffffff30">⏱ ${left(next.end_time)}</span></div>` : ''}
+    </div>`;
+  }],
+
+  // Every auction pick that isn't in Gixen yet, soonest ending first: tap the number, paste, tap the max,
+  // paste, tap Added. The whole list copies in one tap too.
+  worksheet: ['Snipe worksheet', true, c => {
+    const rows = worksheetRows(c);
+    if (!rows.length) return empty('✅ Every auction pick is in Gixen (or there are none).');
+    const cap = Number(store('ws_n', 12));
+    const lines = rows.map(p => `${p.item_id}\t${cents(p.max)}`).join('\n');
+    const soon = rows.filter(p => msLeft(p.end_time) < 24 * HOUR).length;
+    return `<div class="muted" style="font-size:12px;padding:8px 0 4px;line-height:1.5"><b style="color:var(--primary-text-color)">${rows.length}</b> auction pick${rows.length === 1 ? '' : 's'} not in Gixen yet${soon ? `, <b style="color:#e65100">${soon} ending in 24 h</b>` : ''}. Tap the item number to copy it, paste it in Gixen, tap the max, paste, then tap Added.</div>
+      <div class="row tight" style="margin-bottom:6px">${linkBtn('Open Gixen ↗', GIXEN_URL, '#6a1b9a')}${copyBtn('Copy all ' + rows.length + ' (item # and max)', lines)}</div>` +
+      rows.slice(0, cap).map((p, i) => `<div class="ws" data-row data-find="${findKey(p)}">
+        <div class="ws-n">${i + 1}</div>${thumb(p, 46, 64)}
+        <div class="ws-main">
+          <div class="ws-head"><a class="title" href="${esc(p.url)}" target="_blank" rel="noopener">${(TIER[p.tier] || [''])[0]} ${esc(p.card)}</a><span style="flex:none">${endPill(p.end_time)}</span></div>
+          <div class="muted" style="font-size:12px;margin-top:2px">ends ${when(p.end_time)} · now <b style="color:var(--primary-text-color)">${money(p.bid_now ?? p.price)}</b> + ${shipTxt(p)} · worth ~<b style="color:var(--primary-text-color)">${worth(p.value)}</b>${p.max_basis === 'sales' ? ' (sales)' : ' (est.)'}${oddsTxt(p)}</div>
+          ${dupeLine(p)}${photoLine(p)}
+          <div class="ws-go">${idChip(p.item_id)}${maxChip(p.max)}${linkBtn('eBay ↗', p.url)}${markBtn(p)}${act('Skip', {action: 'skip', item_id: p.item_id}, {hide: true})}</div>
+        </div></div>`).join('') +
+      (rows.length > cap ? `<div class="row tight">${setBtn('Show all ' + rows.length, 'ws_n', 999)}</div>` : '');
+  }],
+
+  // Snipes with something wrong besides being outbid: over the going rate, the wrong card by its photo,
+  // a card you own, the same card twice.
+  gx_look: ['To look at', true, c => {
+    if (!c.gixenOn) return gixenDown(c);
+    const look = c.snipes.filter(s => (s.doubts || []).some(d => SERIOUS_DOUBT.includes(d.kind)) || costly(s) || s.outbid);
+    return look.length ? `<div style="padding-top:4px"></div>` + look.map(snipeRow).join('')
+      : empty('✅ Nothing to look at: no snipe is outbid, over the going rate, a card you own, sniped twice or the wrong card by its photo.');
+  }],
+
+  // Picks whose photos show another card than the title sells (the bot's second look).
+  photo_caught: ['Caught by the photo check', false, c => {
+    const all = c.d.photo_caught || [];
+    if (!all.length) return empty('📷 Nothing caught: every pick the bot has looked at shows the card its title names.');
+    return `<div class="muted" style="font-size:12px;padding:8px 0 2px;line-height:1.5">The photos of these listings show another card than the title sells, so they left the picks and never alerted. One still worth buying as the card it really is says so.</div>` +
+      all.map(p => {
+        const v = p.photo || {}, r = v.real;
+        return `<div class="line" data-row style="display:flex;gap:12px;align-items:flex-start;padding:10px 0">${thumb(p, 54, 74)}
+          <div style="flex:1;min-width:0"><a class="title" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title || p.card)}</a>
+            ${photoLine(p)}
+            <div class="muted" style="font-size:12px;margin-top:3px">The bot had valued the title's card at ${worth(p.value)}${p.max_claimed != null ? ` (max ${cents(p.max_claimed)}, withdrawn)` : ''}.</div>
+            ${r ? `<div style="font-size:12px;margin-top:3px">${r.steal ? pill('💎 Still a steal', '#43a047') : pill('Not a steal', '#78909c')} As the card pictured it goes for about <b>${money(r.value)}</b> (${r.n} sales)${r.max != null ? ` · max <b>${cents(r.max)}</b>` : ''}.</div>` : `<div class="muted" style="font-size:12px;margin-top:3px">No sales on record of the card pictured, so no price for it.</div>`}
+            <div class="row tight">${idChip(p.item_id)}${r && r.max != null ? maxChip(r.max) : ''}${linkBtn('eBay ↗', p.url)}${act('Skip', {action: 'skip', item_id: p.item_id}, {hide: true})}</div>
+          </div></div>`;
+      }).join('');
+  }],
+
   gixen: ['Scheduled snipes', true, c => {
     if (!c.gixenOn) return gixenDown(c);
     const a = c.gixen, show = store('snipes', 'all');
@@ -3409,6 +3503,36 @@ const STYLE = `
          font-size: 12px; font-weight: 600; line-height: 1.2; text-decoration: none; transition: filter .12s, transform .12s;
          background: var(--divider-color); color: var(--primary-text-color); }
   .btn:hover { filter: brightness(1.15); }
+  .chipc { display: inline-block; cursor: pointer; user-select: none; -webkit-user-select: none; border-radius: 8px; padding: 4px 9px;
+           font: 700 12.5px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .3px;
+           border: 1px dashed var(--secondary-text-color); color: var(--primary-text-color); background: transparent; transition: transform .12s, background .12s; }
+  .chipc::after { content: ' ⧉'; opacity: .55; font-weight: 400; }
+  .chipc:hover { background: var(--divider-color); }
+  .chipc:active { transform: scale(.95); }
+  .chipc.max { border: 1px solid #8e24aa; background: #8e24aa; color: #fff; }
+  .chipc.max:hover { background: #9c27b0; }
+  .dupe { font-size: 12px; margin-top: 3px; padding: 3px 8px; border-radius: 8px; background: #fb8c0022; border: 1px solid #fb8c0055; line-height: 1.35; }
+  .photo { font-size: 12px; margin-top: 3px; line-height: 1.35; }
+  .photo.ok { color: #2e7d32; }
+  .photo.warn { padding: 3px 8px; border-radius: 8px; background: #fb8c0022; border: 1px solid #fb8c0055; }
+  .photo.bad { padding: 3px 8px; border-radius: 8px; background: #e5393522; border: 1px solid #e5393566; }
+  .gx-hero { border-radius: 18px; padding: 16px 18px; color: #fff; background: linear-gradient(135deg, #311b92, #6a1b9a 55%, #ad1457); }
+  .gx-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .gx-title { font-size: 22px; font-weight: 800; letter-spacing: .3px; }
+  .gx-sub { font-size: 12px; opacity: .8; margin-top: 2px; }
+  .gx-hero .btn { background: #ffffff24; color: #fff; }
+  .gx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-top: 14px; }
+  .gx-stats > div { background: #ffffff1c; border: 1px solid #ffffff2e; border-radius: 12px; padding: 9px 10px; backdrop-filter: blur(4px); }
+  .gx-stats b { display: block; font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .gx-stats span { font-size: 10.5px; letter-spacing: .4px; opacity: .85; }
+  .gx-stats .bad { background: #e5393570; border-color: #ff8a80; }
+  .gx-stats .go { background: #ffb30055; border-color: #ffd54f; }
+  .gx-next { margin-top: 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ws { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--divider-color); }
+  .ws-n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #6a1b9a; color: #fff; font: 700 11px/22px sans-serif; text-align: center; margin-top: 2px; }
+  .ws-main { flex: 1; min-width: 0; }
+  .ws-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .ws-go { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 7px; }
   .btn:active { transform: scale(.96); }
   .btn.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .btn.busy { opacity: .45; pointer-events: none; }
@@ -4531,10 +4655,18 @@ class SnipeHuntStrategy {
         section(...(gixen ? [heading('Your snipes ending today', 'mdi:target', id('sensor', 'gixen_snipes')), panel('snipes_today')] : []),
           heading('To pay', 'mdi:credit-card-outline', id('sensor', 'to_pay')), panel('pay'), panel('owe_shelf')),
       ]},
+      gixen: {title: 'Gixen', path: 'gixen', icon: 'mdi:target', sections: [
+        {...section(panel('gx_hero')), column_span: 3},
+        {...section(heading('Snipe worksheet', 'mdi:clipboard-list-outline'), panel('worksheet')), column_span: 2},
+        section(heading('To look at', 'mdi:alert-circle-outline'), panel('gx_look'), heading('Ending today', 'mdi:timer-sand'), panel('snipes_today')),
+        {...section(heading('Every Gixen snipe', 'mdi:target', id('sensor', 'gixen_snipes')), panel('gixen')), column_span: 2},
+        section(heading('Snipe record', 'mdi:trophy', id('sensor', 'win_rate')), panel('record')),
+      ]},
       steals: {title: 'Steals', path: 'steals', icon: 'mdi:cards-playing-outline', sections: [
         {...section(heading('Steals', 'mdi:cards-playing-outline', id('sensor', 'live_picks')), panel('steals')), column_span: 3},
         {...section(heading('Case hits & priority cards', 'mdi:target-variant'), panel('priority')), column_span: 3},
         {...section(heading('Lowball offers', 'mdi:hand-coin-outline'), panel('offers')), column_span: 3},
+        {...section(heading('Caught by the photo check', 'mdi:camera-iris'), panel('photo_caught')), column_span: 3},
       ]},
       catalog: {title: 'Catalog', path: 'catalog', icon: 'mdi:book-open-variant', sections: [
         {...section(heading('Every Walker card', 'mdi:book-open-variant'), panel('catalog')), column_span: 3},
@@ -4587,7 +4719,6 @@ class SnipeHuntStrategy {
         section(heading('Snipe record', 'mdi:trophy', id('sensor', 'win_rate')), panel('record'),
           ...(id('calendar', 'auctions') ? [heading('Auction calendar', 'mdi:gavel'),
             {type: 'calendar', entities: [id('calendar', 'auctions')], initial_view: 'listWeek', grid_options: {columns: 'full'}}] : [])),
-        gixen ? section(heading('Every Gixen snipe', 'mdi:target', id('sensor', 'gixen_snipes')), panel('gixen')) : null,
         section(heading('Sold prices', 'mdi:gavel'), panel('sold'), heading('Price history', 'mdi:chart-line'), panel('history')),
         section(heading('Bot health', 'mdi:robot-outline'), panel('health'), heading('Last 3 days', 'mdi:chart-line'), graph(72, ['listings', 'live_picks']), graph(72, ['status'])),
         section(heading('Settings', 'mdi:tune'), {
@@ -4604,7 +4735,7 @@ class SnipeHuntStrategy {
       ]},
     };
     // Tab names from before the 2.12 redesign, as an older integration may still send them.
-    const OLD = {today: 'tonight', picks: 'steals', gixen: 'stats', bot: 'stats'};
+    const OLD = {today: 'tonight', picks: 'steals', bot: 'stats'};
     const asked = config.tabs || options.tabs || Object.keys(VIEWS);
     const upgraded = asked.join(',') === 'today,picks,gixen,collection,bot' ? Object.keys(VIEWS)
       : [...new Set(asked.map(t => OLD[t] || t))];
@@ -4617,6 +4748,9 @@ class SnipeHuntStrategy {
     if (!upgraded.includes('pages')) upgraded.splice(upgraded.includes('binder') ? upgraded.indexOf('binder') + 1 : upgraded.length, 0, 'pages');
     if (!upgraded.includes('slabs')) upgraded.splice(upgraded.includes('collection') ? upgraded.indexOf('collection') + 1 : upgraded.length, 0, 'slabs');
     if (!upgraded.includes('brain')) upgraded.splice(Math.min(1, upgraded.length), 0, 'brain');
+    // Gixen has a tab of its own since 2.60 (its panels used to sit on Tonight and Stats): right after Tonight.
+    if (gixen && !upgraded.includes('gixen')) upgraded.splice(upgraded.includes('tonight') ? upgraded.indexOf('tonight') + 1 : 0, 0, 'gixen');
+    if (!gixen) { const i = upgraded.indexOf('gixen'); if (i >= 0) upgraded.splice(i, 1); }
     const tabs = upgraded.filter(t => VIEWS[t]);
     return {
       title: config.title || botName,
