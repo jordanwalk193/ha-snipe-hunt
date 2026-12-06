@@ -187,6 +187,9 @@
       },
       "claude_cost_month": {
         "name": "Claude cost this month"
+      },
+      "cards_scanned": {
+        "name": "Cards scanned"
       }
     },
     "binary_sensor": {

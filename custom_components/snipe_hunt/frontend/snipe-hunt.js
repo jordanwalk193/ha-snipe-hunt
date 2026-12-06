@@ -1784,6 +1784,52 @@ const PANELS = {
       (s.best ? `<div class="line" style="display:flex;gap:12px;align-items:center;padding:10px 0;margin-top:6px">${s.best.image ? `<img src="${esc(s.best.image)}" style="height:74px;border-radius:6px">` : ''}<div><div class="muted" style="font-size:11px;letter-spacing:2px">🏆 BEST STEAL</div><b>${esc(s.best.card)}</b><div style="font-size:13px">${money(s.best.paid)} for a ${worth(s.best.value)} card · ${s.best.pct}% of value${s.best.date ? ' · ' + esc(s.best.date) : ''}</div></div></div>` : '') + `</div>`;
   }],
 
+  lifetime: ['Lifetime', true, c => {
+    // Everything the bot has looked at and done since its first search (lifetime.py):
+    // the listings it has scanned, what came of them, and some trivia.
+    const L = c.d.lifetime;
+    if (!L) return empty('Update the bot to see this: it needs a version that keeps lifetime numbers.');
+    const t = L.totals || {}, r = L.ratios || {}, tr = L.trivia || {}, m = L.next_milestone;
+    if (!t.listings) return empty('Nothing on record yet. The count starts with the first search.');
+    const n = v => v == null ? '–' : Number(v).toLocaleString();
+    const big = v => '$' + Math.round(v).toLocaleString();
+    const day = d => d ? new Date(d + 'T12:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : '';
+    const done = m ? Math.round(100 * t.listings / m.at) : 100;
+    const cell = (v, label, cls) => `<div class="${cls || ''}"><b>${v}</b><span>${label}</span></div>`;
+    const fact = (icon, html) => `<div class="line" style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:13px"><span style="font-size:18px;flex:none">${icon}</span><div style="min-width:0">${html}</div></div>`;
+    const link = (x, text) => x.url ? `<a class="title" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(text)}</a>` : `<b>${esc(text)}</b>`;
+    const facts = [
+      tr.per_day && fact('⏱️', `About <b>${n(tr.per_day)}</b> new listings a day, <b>${tr.per_hour}</b> an hour, around the clock.`),
+      tr.busiest_day && fact('📈', `Biggest haul: <b>${n(tr.busiest_day.n)}</b> new listings on ${day(tr.busiest_day.day)}.`),
+      r.listings_per_pick && fact('🎯', `One pick for every <b>${n(r.listings_per_pick)}</b> listings${r.listings_per_fire ? `, one 🔥 for every <b>${n(r.listings_per_fire)}</b>` : ''}.`),
+      tr.cheapest && fact('🪙', `Cheapest ever: ${link(tr.cheapest, tr.cheapest.title)} at <b>${money(tr.cheapest.total)}</b> delivered.`),
+      tr.priciest && fact('🤑', `Biggest ask: ${link(tr.priciest, tr.priciest.title)} at <b>${big(tr.priciest.total)}</b>.`),
+      tr.biggest_sale && fact('🐋', `Biggest sale on record: ${esc(tr.biggest_sale.title)}, <b>${big(tr.biggest_sale.total)}</b>${tr.biggest_sale.day ? ' on ' + day(tr.biggest_sale.day) : ''}.`),
+      tr.most_bids && fact('🔨', `Most fought-over auction: ${link(tr.most_bids, tr.most_bids.title)}, <b>${tr.most_bids.bids}</b> bids.`),
+      tr.longest_listed && fact('🗿', `The one that never leaves: ${link(tr.longest_listed, tr.longest_listed.title)}, up for <b>${tr.longest_listed.days}</b> days and counting.`),
+      tr.top_seller && fact('🏪', `Busiest seller: <b>${esc(tr.top_seller.seller)}</b>, ${n(tr.top_seller.n)} listings (${Math.round(100 * tr.top_seller.n / t.listings)}% of everything).`),
+      tr.asked_total && fact('💸', `Add up every asking price and it comes to <b>${big(tr.asked_total)}</b> of Walker cards that went by.`),
+      t.claude_cost && fact('🤖', `<b>${n(t.claude_calls)}</b> Claude reads${t.claude_web ? ` and ${n(t.claude_web)} web lookups` : ''}: about <b>${big(t.claude_cost)}</b> at API prices (the subscription covers it).`),
+    ].filter(Boolean);
+    return `<div class="lt-hero">
+      <div class="gx-top"><div><div class="gx-title">🧮 Lifetime</div>
+        <div class="gx-sub">Since ${day(L.since)} · ${n(L.days)} days of hunting</div></div></div>
+      <div class="lt-big"><b>${n(t.listings)}</b><span>card listings scanned on eBay</span></div>
+      ${m ? `<div class="lt-bar"><i style="width:${done}%"></i></div><div class="gx-sub" style="margin-top:4px">${n(m.to_go)} to go to ${n(m.at)}</div>` : ''}
+      <div class="gx-stats">
+        ${cell(n(t.auctions), 'auctions')}${cell(n(t.buy_it_now), 'Buy It Nows')}
+        ${cell(n(t.sellers), 'different sellers')}${cell(n(t.scored), 'read closely by Claude')}
+        ${cell(n(t.picks), 'picks')}${cell(n(t.fire), '🔥 brag picks', 'go')}
+        ${cell(n(t.alerts), 'sent to your phone')}${cell(n(t.sold_prices), 'sold prices learned')}
+        ${cell(n(t.snipes), 'snipes tracked')}${cell(`${n(t.won)}<small style="font-size:13px"> / ${n(t.won + t.lost)}</small>`, `auctions won${r.win_rate != null ? ' · ' + r.win_rate + '%' : ''}`)}
+        ${cell(n(t.bought), `bought · ${big(t.spent)}`)}${cell(n(t.photo_checks), 'photo checks')}
+        ${cell(n(t.ebay_calls), 'eBay lookups')}${cell(n(t.runs), 'bot runs')}
+        ${t.listings_read ? cell(n(t.listings_read), 'listing looks, repeats too') : ''}${cell(n(t.emails_read), 'emails read')}
+      </div></div>` +
+      cap('TRIVIA') + facts.join('') +
+      `<div class="muted" style="font-size:12px;margin-top:8px">Every listing counts once, however many times the bot saw it. eBay is where the bot reads listings; Topps Now drops are watched separately. Runs, lookups and Claude numbers are counted from ${day(L.counts_since)}${L.counts_since && L.counts_since !== L.since ? ', a few days after the first search' : ''}.</div>`;
+  }],
+
   gaps: ['Gaps in the collection', false, c => {
     // Every card of the player that has sold on eBay is the market's checklist;
     // what you own is matched against it card by card. The rest are the gaps:
@@ -3527,6 +3573,13 @@ const STYLE = `
   .gx-stats span { font-size: 10.5px; letter-spacing: .4px; opacity: .85; }
   .gx-stats .bad { background: #e5393570; border-color: #ff8a80; }
   .gx-stats .go { background: #ffb30055; border-color: #ffd54f; }
+  .lt-hero { border-radius: 18px; padding: 16px 18px; color: #fff; background: linear-gradient(135deg, #0d47a1, #00695c 55%, #2e7d32); }
+  .lt-big { margin-top: 12px; }
+  .lt-big b { display: block; font-size: 46px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+  .lt-big span { font-size: 13px; opacity: .9; }
+  .lt-bar { height: 8px; border-radius: 4px; background: #ffffff2e; margin-top: 10px; overflow: hidden; }
+  .lt-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffd54f, #fff59d); border-radius: 4px; }
+  .lt-hero .gx-stats .go { background: #ffb30055; border-color: #ffd54f; }
   .gx-next { margin-top: 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .ws { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--divider-color); }
   .ws-n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #6a1b9a; color: #fff; font: 700 11px/22px sans-serif; text-align: center; margin-top: 2px; }
@@ -4708,6 +4761,7 @@ class SnipeHuntStrategy {
         {...section(heading('Binder pages', 'mdi:book-open-page-variant'), panel('pages')), column_span: 3},
       ]},
       stats: {title: 'Stats & bot', path: 'stats', icon: 'mdi:chart-box-outline', sections: [
+        {...section(panel('lifetime')), column_span: 3},
         section(heading('How the calls turned out', 'mdi:bullseye-arrow'), panel('calls'), heading('Where steals happen', 'mdi:map-marker-radius'), panel('closes')),
         section(heading('How good are the prices', 'mdi:scale-balance'), panel('accuracy')),
         section(heading('What the collection is worth', 'mdi:diamond-stone'), panel('worth'), heading('How it grew', 'mdi:chart-areaspline'), panel('growth'), heading('Market trends', 'mdi:trending-up'), panel('trends'), heading('Products over time', 'mdi:calendar-clock'), panel('products')),

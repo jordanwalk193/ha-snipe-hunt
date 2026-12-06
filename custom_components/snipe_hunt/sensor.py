@@ -93,6 +93,11 @@ def _market(data: Data) -> Data:
     return data.get("market") or {}
 
 
+def _lifetime(d: dict) -> dict:
+    """The bot's lifetime numbers; empty from a bot too old to keep them."""
+    return d.get("lifetime") or {}
+
+
 def _under_max(data: Data) -> int | None:
     market = _market(data)
     return round(100 * market["under_max"] / market["calls"]) if market.get("calls") else None
@@ -181,6 +186,17 @@ SENSORS: tuple[SnipeHuntSensor, ...] = (
         key="sold_prices", state_class=MEASUREMENT,
         value=lambda d: _market(d).get("count"),
         attrs=lambda d: {"last_7_days": _market(d).get("count_7d")},
+    ),
+    SnipeHuntSensor(
+        # every listing the bot has ever looked at, once each (needs a bot with lifetime.py)
+        key="cards_scanned", state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement="listings",
+        value=lambda d: _lifetime(d).get("totals", {}).get("listings"),
+        attrs=lambda d: {"since": _lifetime(d).get("since"), "days": _lifetime(d).get("days"),
+                         **_pick("auctions", "buy_it_now", "sellers", "picks", "fire", "alerts",
+                                 "sold_prices", "snipes", "won", "lost", "bought", "spent",
+                                 "ebay_calls", "runs")(_lifetime(d).get("totals", {})),
+                         "next_milestone": (_lifetime(d).get("next_milestone") or {}).get("at")},
     ),
     SnipeHuntSensor(
         key="calls_under_max", native_unit_of_measurement=PERCENTAGE, state_class=MEASUREMENT,

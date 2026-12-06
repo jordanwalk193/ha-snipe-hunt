@@ -78,6 +78,18 @@ async def test_scorecard_sensors_wait_for_a_bot_that_keeps_sold_prices(hass, ent
     assert under.state == "75" and under.attributes["over_max"] == 2
 
 
+async def test_cards_scanned_waits_for_a_bot_with_lifetime_numbers(hass, entry, bot):
+    assert state(hass, entry, "sensor", "cards_scanned").state == "unknown"
+    bot.snapshot["lifetime"] = {"since": "2026-10-12", "days": 56,
+                                "totals": {"listings": 43351, "auctions": 8957, "picks": 1162},
+                                "next_milestone": {"at": 50000, "to_go": 6649}}
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    seen = state(hass, entry, "sensor", "cards_scanned")
+    assert seen.state == "43351" and seen.attributes["auctions"] == 8957
+    assert seen.attributes["since"] == "2026-10-12" and seen.attributes["next_milestone"] == 50000
+
+
 async def test_entities_reflect_the_snapshot(hass, entry):
     assert entry.state is ConfigEntryState.LOADED
     assert state(hass, entry, "sensor", "status").state == "ok"

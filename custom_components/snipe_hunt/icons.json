@@ -87,6 +87,9 @@
       },
       "claude_cost_month": {
         "default": "mdi:robot-happy-outline"
+      },
+      "cards_scanned": {
+        "default": "mdi:cards-outline"
       }
     },
     "binary_sensor": {
